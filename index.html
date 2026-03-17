@@ -3,263 +3,241 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Zombie Survivor: PWA Edition</title>
-    
-    <link rel="manifest" href="data:application/manifest+json,{'name':'Zombie Survivor','short_name':'Z-Survivor','start_url':'.','display':'standalone','background_color':'#000','theme_color':'#ff4d00','orientation':'landscape','icons':[{'src':'https://cdn-icons-png.flaticon.com/512/1141/1141771.png','sizes':'512x512','type':'image/png'}]}">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-
+    <title>Zombie Survivor: Tactics</title>
     <style>
-        body { margin: 0; background: #000; font-family: 'Segoe UI', sans-serif; overflow: hidden; touch-action: none; }
-        canvas { display: block; background: #000; }
-        #ui { position: absolute; top: 15px; left: 15px; color: white; font-size: 18px; pointer-events: none; text-shadow: 2px 2px 2px #000; display: flex; flex-direction: column; gap: 5px; z-index: 10; }
-        #pause-btn { position: absolute; top: 15px; right: 15px; width: 50px; height: 50px; background: rgba(255,255,255,0.2); border: 2px solid white; color: white; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; z-index: 110; }
-        #grenade-btn { position: absolute; bottom: 40px; right: 30px; width: 80px; height: 80px; background: #e74c3c; border: 4px solid white; color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 16px; z-index: 10; box-shadow: 0 0 20px rgba(231, 76, 60, 0.6); user-select: none; }
-        #overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); display: flex; align-items: center; justify-content: center; color: white; z-index: 100; }
-        #menu-content { display: flex; flex-direction: column; align-items: center; width: 90%; max-width: 320px; background: #222; padding: 30px; border-radius: 20px; border: 2px solid #444; }
-        .menu-btn { padding: 15px; font-size: 16px; border: none; color: white; border-radius: 12px; cursor: pointer; margin: 8px 0; width: 100%; font-weight: bold; text-transform: uppercase; }
-        .btn-green { background: #2ecc71; } .btn-yellow { background: #f1c40f; color: #000; } .btn-red { background: #e74c3c; } .btn-blue { background: #3498db; } .btn-gray { background: #555; }
-        #joystick-base { position: absolute; bottom: 40px; left: 30px; width: 100px; height: 100px; background: rgba(255,255,255,0.1); border-radius: 50%; border: 2px solid rgba(255,255,255,0.2); z-index: 10; }
-        #joystick-stick { position: absolute; top: 25px; left: 25px; width: 50px; height: 50px; background: rgba(255,255,255,0.4); border-radius: 50%; }
+        body { margin: 0; overflow: hidden; background: #1a1a1a; font-family: sans-serif; }
+        canvas { display: block; background: #111; }
+        #ui { position: absolute; top: 10px; left: 10px; color: white; pointer-events: none; text-shadow: 2px 2px 2px black; }
+        .btn { position: absolute; bottom: 20px; border-radius: 50%; background: rgba(255,255,255,0.2); border: 2px solid white; }
+        #joy-back { width: 100px; height: 100px; left: 20px; }
+        #joy-stick { width: 50px; height: 50px; background: white; position: absolute; top: 25px; left: 25px; border-radius: 50%; }
+        #boom-btn { width: 80px; height: 80px; right: 20px; background: rgba(255,0,0,0.5); color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; pointer-events: auto; }
     </style>
 </head>
 <body>
 
-    <div id="ui">
-        <div>HP: <span id="hp" style="color: #ff4757;">100</span></div>
-        <div style="color: #f1c40f;">AMMO: <span id="ammo">0</span></div>
-        <div style="color: #e74c3c;">BOMBS: <span id="grenades-count">0</span></div>
-        <div style="font-size: 14px; opacity: 0.8;">SCORE: <span id="score">0</span></div>
-    </div>
+<div id="ui">
+    HP: <span id="hp">100</span> | Score: <span id="score">0</span><br>
+    Bombs: <span id="bombs">3</span>
+</div>
 
-    <div id="pause-btn" onclick="togglePause()">⏸</div>
-    <div id="grenade-btn">BOOM</div>
+<div id="joy-back" class="btn"><div id="joy-stick"></div></div>
+<div id="boom-btn" class="btn">BOOM</div>
 
-    <div id="overlay">
-        <div id="menu-content">
-            <h1 id="overlay-title">ZOMBIE SURVIVOR</h1>
-            <div id="dynamic-buttons" style="width: 100%">
-                <button class="menu-btn btn-green" onclick="startGame('easy')">ЛЕГКО</button>
-                <button class="menu-btn btn-yellow" onclick="startGame('medium')">НОРМАЛЬНО</button>
-                <button class="menu-btn btn-red" onclick="startGame('hard')">ХАРДКОР</button>
-            </div>
-        </div>
-    </div>
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const hpEl = document.getElementById('hp');
+const scoreEl = document.getElementById('score');
+const bombsEl = document.getElementById('bombs');
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let player = { x: canvas.width/2, y: canvas.height/2, r: 15, hp: 100, score: 0, bombs: 3 };
+let joystick = { active: false, x: 0, y: 0, angle: 0 };
+let walls = [];
+let zombies = [];
+let bullets = [];
+
+// --- 1. ГЕНЕРАЦИЯ ПРЕПЯТСТВИЙ ---
+function initWalls() {
+    walls = [];
+    // Создаем несколько случайных блоков (стен)
+    for(let i=0; i<8; i++) {
+        walls.push({
+            x: Math.random() * (canvas.width - 100),
+            y: Math.random() * (canvas.height - 100),
+            w: 40 + Math.random() * 150,
+            h: 40 + Math.random() * 150
+        });
+    }
+}
+initWalls();
+
+// Функция проверки столкновения со стенами
+function checkWallCollision(newX, newY, radius) {
+    for(let wall of walls) {
+        if (newX + radius > wall.x && newX - radius < wall.x + wall.w &&
+            newY + radius > wall.y && newY - radius < wall.y + wall.h) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// --- 2. УЛУЧШЕННЫЙ ИИ ЗОМБИ ---
+function spawnZombie() {
+    let x, y;
+    if(Math.random() < 0.5) {
+        x = Math.random() < 0.5 ? -20 : canvas.width + 20;
+        y = Math.random() * canvas.height;
+    } else {
+        x = Math.random() * canvas.width;
+        y = Math.random() < 0.5 ? -20 : canvas.height + 20;
+    }
     
-    <div id="joystick-base"><div id="joystick-stick"></div></div>
-    <canvas id="gameCanvas"></canvas>
+    // Типы зомби: 0 - обычный, 1 - трус (редко)
+    let type = Math.random() < 0.1 ? 'coward' : 'chaser';
+    zombies.push({ x, y, r: 12, speed: 1 + Math.random(), type, hp: 1 });
+}
 
-    <script>
-        const canvas = document.getElementById("gameCanvas");
-        const ctx = canvas.getContext("2d");
-        const hpEl = document.getElementById("hp"), ammoEl = document.getElementById("ammo");
-        const grenadeEl = document.getElementById("grenades-count"), scoreEl = document.getElementById("score");
-        const overlay = document.getElementById("overlay"), dynBtns = document.getElementById("dynamic-buttons");
+function updateZombies() {
+    zombies.forEach(z => {
+        let dx = player.x - z.x;
+        let dy = player.y - z.y;
+        let dist = Math.hypot(dx, dy);
+        
+        let moveX = (dx / dist) * z.speed;
+        let moveY = (dy / dist) * z.speed;
 
-        let audioCtx, soundEnabled = true;
-        const WORLD_SIZE = 1000;
-        const caves = [{x:-950,y:-950},{x:950,y:-950},{x:-950,y:950},{x:950,y:950}];
-
-        let isPaused = true, score = 0, lastShot = 0, flash = 0, painFlash = 0, shake = 0;
-        let player = null, zombies = [], bullets = [], particles = [], items = [], config = {};
-        let camera = {x: 0, y: 0}, joystick = { x: 0, y: 0, active: false, touchId: null };
-
-        function playSound(freq, type, decay, vol) {
-            if (!soundEnabled || !audioCtx) return;
-            try {
-                const osc = audioCtx.createOscillator();
-                const g = audioCtx.createGain();
-                osc.type = type; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-                osc.frequency.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + decay);
-                g.gain.setValueAtTime(vol, audioCtx.currentTime);
-                g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + decay);
-                osc.connect(g); g.connect(audioCtx.destination);
-                osc.start(); osc.stop(audioCtx.currentTime + decay);
-            } catch(e) {}
-        }
-
-        function initAudio() {
-            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-            if (audioCtx.state === 'suspended') audioCtx.resume();
-        }
-
-        function startGame(mode) {
-            initAudio();
-            if (mode === 'easy') config = { rate: 1000, zSpd: 1.1, tankCh: 0.1, am: 150 };
-            else if (mode === 'medium') config = { rate: 750, zSpd: 1.7, tankCh: 0.2, am: 100 };
-            else config = { rate: 500, zSpd: 2.3, tankCh: 0.35, am: 80 };
-            
-            player = { x: 0, y: 0, r: 15, hp: 100, ammo: config.am, grenades: 3, speed: 4.8 };
-            zombies = []; bullets = []; items = []; score = 0;
-            overlay.style.display = "none"; isPaused = false;
-            if(window.spawnInt) clearInterval(window.spawnInt);
-            window.spawnInt = setInterval(spawnZombie, config.rate);
-            updateUI();
-        }
-
-        function togglePause() {
-            if (!player) return;
-            isPaused = !isPaused;
-            overlay.style.display = isPaused ? "flex" : "none";
-            if (isPaused) {
-                document.getElementById("overlay-title").innerText = "ПАУЗА";
-                dynBtns.innerHTML = `
-                    <button class="menu-btn btn-green" onclick="togglePause()">ПРОДОЛЖИТЬ</button>
-                    <button class="menu-btn btn-gray" onclick="toggleSound()">${soundEnabled ? 'ЗВУК: ВКЛ' : 'ЗВУК: ВЫКЛ'}</button>
-                    <button class="menu-btn btn-blue" onclick="location.reload()">РЕСТАРТ</button>`;
+        // Эффект стаи (зомби немного отталкиваются друг от друга, чтобы не слипаться)
+        zombies.forEach(other => {
+            if(z === other) return;
+            let d = Math.hypot(z.x - other.x, z.y - other.y);
+            if(d < 25) {
+                moveX -= (other.x - z.x) * 0.05;
+                moveY -= (other.y - z.y) * 0.05;
             }
-        }
-
-        function toggleSound() { soundEnabled = !soundEnabled; togglePause(); togglePause(); }
-
-        function spawnZombie() {
-            if (isPaused || !player) return;
-            if (Math.random() < config.tankCh) {
-                const a = Math.random()*Math.PI*2;
-                zombies.push({ x: Math.cos(a)*1400, y: Math.sin(a)*1400, r: 25, hp: 7, speed: config.zSpd*0.6, color: "#ff4d00", type: 'tank' });
-            } else {
-                const c = caves[Math.floor(Math.random()*4)];
-                zombies.push({ x: c.x, y: c.y, r: 15, hp: 1, speed: config.zSpd + Math.random(), color: "#2ecc71", type: 'norm' });
-            }
-        }
-
-        function spawnLoot(x, y, isTank) {
-            let type = null;
-            const r = Math.random();
-            if (isTank || r < 0.3) type = 'ammo'; 
-            else if (r < 0.45) type = 'med';
-            if (type) items.push({ x, y, type, pulse: 0 });
-        }
-
-        function updateUI() {
-            if(!player) return;
-            hpEl.innerText = Math.max(0, Math.floor(player.hp));
-            ammoEl.innerText = player.ammo;
-            scoreEl.innerText = score;
-            grenadeEl.innerText = player.grenades;
-        }
-
-        window.addEventListener("touchstart", e => {
-            if(isPaused) return;
-            for(let t of e.changedTouches) if(t.clientX < window.innerWidth/2) { joystick.touchId = t.identifier; joystick.active = true; moveJoy(t); }
-        });
-        window.addEventListener("touchmove", e => {
-            if(!joystick.active) return;
-            e.preventDefault();
-            for(let t of e.touches) if(t.identifier === joystick.touchId) moveJoy(t);
-        }, {passive: false});
-        window.addEventListener("touchend", e => {
-            for(let t of e.changedTouches) if(t.identifier === joystick.touchId) { joystick.active = false; joystick.x = 0; joystick.y = 0; document.getElementById("joystick-stick").style.transform = `translate(0,0)`; }
         });
 
-        function moveJoy(t) {
-            const r = document.getElementById("joystick-base").getBoundingClientRect();
-            const dx = t.clientX - (r.left+50), dy = t.clientY - (r.top+50);
-            const d = Math.min(Math.hypot(dx, dy), 50);
-            const a = Math.atan2(dy, dx);
-            joystick.x = Math.cos(a) * (d/50); joystick.y = Math.sin(a) * (d/50);
-            document.getElementById("joystick-stick").style.transform = `translate(${joystick.x*50}px, ${joystick.y*50}px)`;
+        // Поведение "Отступление" (редко)
+        if(z.type === 'coward' && dist < 100) {
+            moveX *= -1.5;
+            moveY *= -1.5;
         }
 
-        document.getElementById("grenade-btn").addEventListener("touchstart", e => {
-            e.preventDefault();
-            if (isPaused || !player || player.grenades <= 0) return;
-            player.grenades--; shake = 25; flash = 1; playSound(100, 'sawtooth', 0.5, 0.3);
-            zombies.forEach(z => { if(Math.hypot(z.x-player.x, z.y-player.y) < 300) z.hp = 0; });
-            updateUI();
+        // Обход препятствий (простая логика)
+        let nextX = z.x + moveX;
+        let nextY = z.y + moveY;
+
+        if (!checkWallCollision(nextX, nextY, z.r)) {
+            z.x = nextX;
+            z.y = nextY;
+        } else {
+            // Если уперся в стену, пробует скользить вдоль нее
+            if (!checkWallCollision(z.x + moveX, z.y, z.r)) z.x += moveX;
+            else if (!checkWallCollision(z.x, z.y + moveY, z.r)) z.y += moveY;
+        }
+        
+        // Урон игроку
+        if(dist < player.r + z.r) {
+            player.hp -= 0.2;
+            hpEl.innerText = Math.ceil(player.hp);
+        }
+    });
+}
+
+// --- 3. УПРАВЛЕНИЕ ---
+const joyStick = document.getElementById('joy-stick');
+document.getElementById('joy-back').addEventListener('touchstart', (e) => {
+    joystick.active = true;
+});
+
+window.addEventListener('touchmove', (e) => {
+    if(!joystick.active) return;
+    let touch = e.touches[0];
+    let rect = document.getElementById('joy-back').getBoundingClientRect();
+    let centerX = rect.left + 50;
+    let centerY = rect.top + 50;
+    
+    let dx = touch.clientX - centerX;
+    let dy = touch.clientY - centerY;
+    let dist = Math.min(Math.hypot(dx, dy), 40);
+    joystick.angle = Math.atan2(dy, dx);
+    
+    joyStick.style.transform = `translate(${Math.cos(joystick.angle)*dist}px, ${Math.sin(joystick.angle)*dist}px)`;
+    
+    // Движение игрока с проверкой стен
+    let nextX = player.x + Math.cos(joystick.angle) * 3;
+    let nextY = player.y + Math.sin(joystick.angle) * 3;
+    
+    if(!checkWallCollision(nextX, player.y, player.r)) player.x = nextX;
+    if(!checkWallCollision(player.x, nextY, player.r)) player.y = nextY;
+});
+
+window.addEventListener('touchend', () => {
+    joystick.active = false;
+    joyStick.style.transform = `translate(0,0)`;
+});
+
+document.getElementById('boom-btn').addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if(player.bombs > 0) {
+        zombies = zombies.filter(z => Math.hypot(z.x - player.x, z.y - player.y) > 200);
+        player.bombs--;
+        bombsEl.innerText = player.bombs;
+    }
+});
+
+// Автострельба
+setInterval(() => {
+    if(zombies.length > 0) {
+        let target = zombies[0];
+        let angle = Math.atan2(target.y - player.y, target.x - player.x);
+        bullets.push({ x: player.x, y: player.y, angle: angle, speed: 7 });
+    }
+}, 300);
+
+// --- 4. ОСНОВНОЙ ЦИКЛ ---
+function loop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    // Рисуем стены
+    ctx.fillStyle = '#444';
+    walls.forEach(w => {
+        ctx.fillRect(w.x, w.y, w.w, w.h);
+        ctx.strokeStyle = '#666';
+        ctx.strokeRect(w.x, w.y, w.w, w.h);
+    });
+
+    // Пули
+    ctx.fillStyle = 'yellow';
+    bullets.forEach((b, i) => {
+        b.x += Math.cos(b.angle) * b.speed;
+        b.y += Math.sin(b.angle) * b.speed;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 3, 0, Math.PI*2);
+        ctx.fill();
+        
+        // Удаление при попадании в стену
+        if(checkWallCollision(b.x, b.y, 3)) bullets.splice(i, 1);
+    });
+
+    // Игрок
+    ctx.fillStyle = '#00aaff';
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.r, 0, Math.PI*2);
+    ctx.fill();
+
+    // Зомби
+    updateZombies();
+    zombies.forEach((z, zi) => {
+        ctx.fillStyle = z.type === 'coward' ? '#ff00ff' : '#00ff66';
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r, 0, Math.PI*2);
+        ctx.fill();
+        
+        // Столкновение пули и зомби
+        bullets.forEach((b, bi) => {
+            if(Math.hypot(z.x - b.x, z.y - b.y) < z.r) {
+                zombies.splice(zi, 1);
+                bullets.splice(bi, 1);
+                player.score += 10;
+                scoreEl.innerText = player.score;
+            }
         });
+    });
 
-        function update() {
-            if (isPaused || !player) return;
-            let touch = false;
-            zombies.forEach(z => { if(Math.hypot(z.x-player.x, z.y-player.y) < player.r+z.r) touch = true; });
-            player.x += joystick.x * (touch ? player.speed * 0.4 : player.speed);
-            player.y += joystick.y * (touch ? player.speed * 0.4 : player.speed);
-            camera.x = player.x - canvas.width/2; camera.y = player.y - canvas.height/2;
+    if(Math.random() < 0.02) spawnZombie();
+    if(player.hp <= 0) alert("GAME OVER! Score: " + player.score), location.reload();
+    
+    requestAnimationFrame(loop);
+}
 
-            if (Math.abs(player.x) > WORLD_SIZE || Math.abs(player.y) > WORLD_SIZE) { player.hp -= 0.6; painFlash = 0.3; }
-            if(shake > 0) shake *= 0.9; if(flash > 0) flash -= 0.05; if(painFlash > 0) painFlash -= 0.02;
-
-            items = items.filter(it => {
-                it.pulse += 0.1;
-                if (Math.hypot(it.x-player.x, it.y-player.y) < player.r + 25) {
-                    if (it.type === 'ammo') player.ammo += 30; else player.hp = Math.min(100, player.hp + 25);
-                    playSound(600, 'sine', 0.1, 0.2); updateUI(); return false;
-                }
-                return true;
-            });
-
-            if (player.ammo > 0 && Date.now() - lastShot > 200) {
-                let target = null;
-                zombies.forEach(z => { if(Math.hypot(z.x-player.x, z.y-player.y) < 400) target=z; });
-                if (target) {
-                    bullets.push({x: player.x, y: player.y, a: Math.atan2(target.y-player.y, target.x-player.x)});
-                    player.ammo--; lastShot = Date.now(); playSound(400, 'triangle', 0.1, 0.1); updateUI();
-                }
-            }
-
-            bullets = bullets.filter(b => {
-                b.x += Math.cos(b.a)*16; b.y += Math.sin(b.a)*16;
-                let hit = false;
-                zombies.forEach(z => { if (Math.hypot(z.x-b.x, z.y-b.y) < z.r) { z.hp--; hit = true; } });
-                return !hit && Math.hypot(b.x-player.x, b.y-player.y) < 800;
-            });
-
-            zombies = zombies.filter(z => {
-                if (z.hp <= 0) { score += (z.type === 'tank') ? 50 : 10; spawnLoot(z.x, z.y, z.type === 'tank'); updateUI(); return false; }
-                let a = Math.atan2(player.y-z.y, player.x-z.x);
-                z.x += Math.cos(a)*z.speed; z.y += Math.sin(a)*z.speed;
-                if (Math.hypot(z.x-player.x, z.y-player.y) < player.r+z.r) {
-                    player.hp -= (z.type === 'tank' ? 0.7 : 0.4); painFlash = 0.4;
-                    if(player.hp <= 0) location.reload(); updateUI();
-                }
-                return true;
-            });
-        }
-
-        function draw() {
-            ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
-            if (!player) { requestAnimationFrame(draw); return; }
-            ctx.save();
-            if(shake > 0) ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake);
-            ctx.translate(-camera.x, -camera.y);
-
-            ctx.fillStyle = "#300"; ctx.fillRect(-2500, -2500, 5000, 5000);
-            ctx.fillStyle = "#111"; ctx.fillRect(-WORLD_SIZE, -WORLD_SIZE, WORLD_SIZE*2, WORLD_SIZE*2);
-            ctx.strokeStyle = "#333"; ctx.beginPath();
-            for(let i=-WORLD_SIZE; i<=WORLD_SIZE; i+=100) { ctx.moveTo(i,-WORLD_SIZE); ctx.lineTo(i,WORLD_SIZE); ctx.moveTo(-WORLD_SIZE,i); ctx.lineTo(WORLD_SIZE,i); }
-            ctx.stroke();
-            ctx.strokeStyle = "#ff4d00"; ctx.lineWidth = 5; ctx.strokeRect(-WORLD_SIZE, -WORLD_SIZE, WORLD_SIZE*2, WORLD_SIZE*2);
-            ctx.fillStyle = "#222"; caves.forEach(c => ctx.fillRect(c.x-30, c.y-30, 60, 60));
-
-            items.forEach(it => {
-                const s = 14 + Math.sin(it.pulse) * 4;
-                ctx.fillStyle = it.type === 'ammo' ? "#f1c40f" : "#e74c3c";
-                ctx.shadowBlur = 15; ctx.shadowColor = ctx.fillStyle;
-                ctx.fillRect(it.x-s/2, it.y-s/2, s, s);
-                ctx.shadowBlur = 0;
-            });
-
-            zombies.forEach(z => { ctx.fillStyle = z.color; ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI*2); ctx.fill(); if(z.type==='tank'){ ctx.strokeStyle="#fff"; ctx.stroke(); } });
-            ctx.strokeStyle = "#fff"; ctx.lineWidth = 3;
-            bullets.forEach(b => { ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x-Math.cos(b.a)*15, b.y-Math.sin(b.a)*15); ctx.stroke(); });
-            ctx.fillStyle = "#3498db"; ctx.beginPath(); ctx.arc(player.x, player.y, player.r, 0, Math.PI*2); ctx.fill();
-            ctx.restore();
-
-            if (player.hp < 60) {
-                const g = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 50, canvas.width/2, canvas.height/2, canvas.width*0.8);
-                g.addColorStop(0, "transparent"); g.addColorStop(1, `rgba(180,0,0,${(60-player.hp)*0.015})`);
-                ctx.fillStyle = g; ctx.fillRect(0,0,canvas.width,canvas.height);
-            }
-            if(painFlash > 0) { ctx.fillStyle = `rgba(255,0,0,${painFlash*0.5})`; ctx.fillRect(0,0,canvas.width,canvas.height); }
-            if(flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash*0.4})`; ctx.fillRect(0,0,canvas.width,canvas.height); }
-
-            update();
-            requestAnimationFrame(draw);
-        }
-
-        window.onresize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
-        window.onresize(); draw();
-    </script>
+loop();
+</script>
 </body>
 </html>
