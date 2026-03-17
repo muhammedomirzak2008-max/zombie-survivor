@@ -3,22 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Zombie Survivor: Tactics</title>
+    <title>Zombie Survivor: Pro Tactics</title>
     <style>
-        body { margin: 0; overflow: hidden; background: #1a1a1a; font-family: sans-serif; }
+        body { margin: 0; overflow: hidden; background: #1a1a1a; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         canvas { display: block; background: #111; }
-        #ui { position: absolute; top: 10px; left: 10px; color: white; pointer-events: none; text-shadow: 2px 2px 2px black; }
-        .btn { position: absolute; bottom: 20px; border-radius: 50%; background: rgba(255,255,255,0.2); border: 2px solid white; }
-        #joy-back { width: 100px; height: 100px; left: 20px; }
-        #joy-stick { width: 50px; height: 50px; background: white; position: absolute; top: 25px; left: 25px; border-radius: 50%; }
-        #boom-btn { width: 80px; height: 80px; right: 20px; background: rgba(255,0,0,0.5); color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; pointer-events: auto; }
+        #ui { position: absolute; top: 15px; left: 15px; color: white; pointer-events: none; text-shadow: 2px 2px 4px black; font-size: 18px; }
+        .btn { position: absolute; bottom: 30px; border-radius: 50%; background: rgba(255,255,255,0.15); border: 2px solid rgba(255,255,255,0.5); backdrop-filter: blur(5px); }
+        #joy-back { width: 100px; height: 100px; left: 30px; }
+        #joy-stick { width: 40px; height: 40px; background: white; position: absolute; top: 30px; left: 30px; border-radius: 50%; box-shadow: 0 0 10px rgba(0,0,0,0.5); }
+        #boom-btn { width: 80px; height: 80px; right: 30px; background: rgba(255,50,50,0.4); color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; pointer-events: auto; font-size: 14px; }
     </style>
 </head>
 <body>
 
 <div id="ui">
-    HP: <span id="hp">100</span> | Score: <span id="score">0</span><br>
-    Bombs: <span id="bombs">3</span>
+    <span style="color: #ff4444;">❤ HP: <span id="hp">100</span></span> | 
+    <span style="color: #ffcc00;">★ Score: <span id="score">0</span></span><br>
+    <span style="color: #44aaff;">💣 Bombs: <span id="bombs">3</span></span>
 </div>
 
 <div id="joy-back" class="btn"><div id="joy-stick"></div></div>
@@ -42,22 +43,21 @@ let walls = [];
 let zombies = [];
 let bullets = [];
 
-// --- 1. ГЕНЕРАЦИЯ ПРЕПЯТСТВИЙ ---
+// --- 1. ПРЕПЯТСТВИЯ ---
 function initWalls() {
     walls = [];
-    // Создаем несколько случайных блоков (стен)
-    for(let i=0; i<8; i++) {
+    // Генерируем несколько случайных стен
+    for(let i=0; i<7; i++) {
         walls.push({
-            x: Math.random() * (canvas.width - 100),
-            y: Math.random() * (canvas.height - 100),
-            w: 40 + Math.random() * 150,
-            h: 40 + Math.random() * 150
+            x: 100 + Math.random() * (canvas.width - 200),
+            y: 100 + Math.random() * (canvas.height - 200),
+            w: 30 + Math.random() * 150,
+            h: 30 + Math.random() * 150
         });
     }
 }
 initWalls();
 
-// Функция проверки столкновения со стенами
 function checkWallCollision(newX, newY, radius) {
     for(let wall of walls) {
         if (newX + radius > wall.x && newX - radius < wall.x + wall.w &&
@@ -68,20 +68,33 @@ function checkWallCollision(newX, newY, radius) {
     return false;
 }
 
-// --- 2. УЛУЧШЕННЫЙ ИИ ЗОМБИ ---
+// Проверка линии видимости (чтобы не стрелять сквозь стены)
+function isLineOfSightClear(x1, y1, x2, y2) {
+    let dx = x2 - x1;
+    let dy = y2 - y1;
+    let distance = Math.hypot(dx, dy);
+    let steps = distance / 10;
+    for (let i = 0; i < steps; i++) {
+        let t = i / steps;
+        let checkX = x1 + dx * t;
+        let checkY = y1 + dy * t;
+        if (checkWallCollision(checkX, checkY, 2)) return false;
+    }
+    return true;
+}
+
+// --- 2. ЗОМБИ И ИИ ---
 function spawnZombie() {
     let x, y;
     if(Math.random() < 0.5) {
-        x = Math.random() < 0.5 ? -20 : canvas.width + 20;
+        x = Math.random() < 0.5 ? -30 : canvas.width + 30;
         y = Math.random() * canvas.height;
     } else {
         x = Math.random() * canvas.width;
-        y = Math.random() < 0.5 ? -20 : canvas.height + 20;
+        y = Math.random() < 0.5 ? -30 : canvas.height + 30;
     }
-    
-    // Типы зомби: 0 - обычный, 1 - трус (редко)
     let type = Math.random() < 0.1 ? 'coward' : 'chaser';
-    zombies.push({ x, y, r: 12, speed: 1 + Math.random(), type, hp: 1 });
+    zombies.push({ x, y, r: 12, speed: 1.2 + Math.random() * 0.8, type, hp: 1 });
 }
 
 function updateZombies() {
@@ -93,23 +106,23 @@ function updateZombies() {
         let moveX = (dx / dist) * z.speed;
         let moveY = (dy / dist) * z.speed;
 
-        // Эффект стаи (зомби немного отталкиваются друг от друга, чтобы не слипаться)
-        zombies.forEach(other => {
-            if(z === other) return;
-            let d = Math.hypot(z.x - other.x, z.y - other.y);
-            if(d < 25) {
-                moveX -= (other.x - z.x) * 0.05;
-                moveY -= (other.y - z.y) * 0.05;
-            }
-        });
-
-        // Поведение "Отступление" (редко)
-        if(z.type === 'coward' && dist < 100) {
+        // Поведение "Трус" (фиолетовые зомби)
+        if(z.type === 'coward' && dist < 120) {
             moveX *= -1.5;
             moveY *= -1.5;
         }
 
-        // Обход препятствий (простая логика)
+        // Движение стаей (отталкивание друг от друга)
+        zombies.forEach(other => {
+            if(z === other) return;
+            let d = Math.hypot(z.x - other.x, z.y - other.y);
+            if(d < 25) {
+                moveX -= (other.x - z.x) * 0.1;
+                moveY -= (other.y - z.y) * 0.1;
+            }
+        });
+
+        // Умный обход стен
         let nextX = z.x + moveX;
         let nextY = z.y + moveY;
 
@@ -117,24 +130,21 @@ function updateZombies() {
             z.x = nextX;
             z.y = nextY;
         } else {
-            // Если уперся в стену, пробует скользить вдоль нее
+            // Пытаемся скользить по X или Y если уперлись
             if (!checkWallCollision(z.x + moveX, z.y, z.r)) z.x += moveX;
             else if (!checkWallCollision(z.x, z.y + moveY, z.r)) z.y += moveY;
         }
         
-        // Урон игроку
         if(dist < player.r + z.r) {
-            player.hp -= 0.2;
-            hpEl.innerText = Math.ceil(player.hp);
+            player.hp -= 0.3;
+            hpEl.innerText = Math.max(0, Math.ceil(player.hp));
         }
     });
 }
 
 // --- 3. УПРАВЛЕНИЕ ---
 const joyStick = document.getElementById('joy-stick');
-document.getElementById('joy-back').addEventListener('touchstart', (e) => {
-    joystick.active = true;
-});
+document.getElementById('joy-back').addEventListener('touchstart', () => joystick.active = true);
 
 window.addEventListener('touchmove', (e) => {
     if(!joystick.active) return;
@@ -150,9 +160,8 @@ window.addEventListener('touchmove', (e) => {
     
     joyStick.style.transform = `translate(${Math.cos(joystick.angle)*dist}px, ${Math.sin(joystick.angle)*dist}px)`;
     
-    // Движение игрока с проверкой стен
-    let nextX = player.x + Math.cos(joystick.angle) * 3;
-    let nextY = player.y + Math.sin(joystick.angle) * 3;
+    let nextX = player.x + Math.cos(joystick.angle) * 3.5;
+    let nextY = player.y + Math.sin(joystick.angle) * 3.5;
     
     if(!checkWallCollision(nextX, player.y, player.r)) player.x = nextX;
     if(!checkWallCollision(player.x, nextY, player.r)) player.y = nextY;
@@ -166,35 +175,49 @@ window.addEventListener('touchend', () => {
 document.getElementById('boom-btn').addEventListener('touchstart', (e) => {
     e.preventDefault();
     if(player.bombs > 0) {
-        zombies = zombies.filter(z => Math.hypot(z.x - player.x, z.y - player.y) > 200);
+        zombies = zombies.filter(z => {
+            let d = Math.hypot(z.x - player.x, z.y - player.y);
+            return d > 180; // Взрыв убивает всех в радиусе 180
+        });
         player.bombs--;
         bombsEl.innerText = player.bombs;
     }
 });
 
-// Автострельба
+// Автострельба только по видимым целям
 setInterval(() => {
-    if(zombies.length > 0) {
-        let target = zombies[0];
-        let angle = Math.atan2(target.y - player.y, target.x - player.x);
-        bullets.push({ x: player.x, y: player.y, angle: angle, speed: 7 });
-    }
-}, 300);
+    let bestTarget = null;
+    let minDist = Infinity;
 
-// --- 4. ОСНОВНОЙ ЦИКЛ ---
+    for (let z of zombies) {
+        let d = Math.hypot(z.x - player.x, z.y - player.y);
+        if (d < minDist && isLineOfSightClear(player.x, player.y, z.x, z.y)) {
+            minDist = d;
+            bestTarget = z;
+        }
+    }
+
+    if(bestTarget) {
+        let angle = Math.atan2(bestTarget.y - player.y, bestTarget.x - player.x);
+        bullets.push({ x: player.x, y: player.y, angle: angle, speed: 8 });
+    }
+}, 350);
+
+// --- 4. ЦИКЛ ИГРЫ ---
 function loop() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     
     // Рисуем стены
-    ctx.fillStyle = '#444';
+    ctx.fillStyle = '#333';
+    ctx.strokeStyle = '#555';
+    ctx.lineWidth = 2;
     walls.forEach(w => {
         ctx.fillRect(w.x, w.y, w.w, w.h);
-        ctx.strokeStyle = '#666';
         ctx.strokeRect(w.x, w.y, w.w, w.h);
     });
 
     // Пули
-    ctx.fillStyle = 'yellow';
+    ctx.fillStyle = '#ffff00';
     bullets.forEach((b, i) => {
         b.x += Math.cos(b.angle) * b.speed;
         b.y += Math.sin(b.angle) * b.speed;
@@ -202,27 +225,28 @@ function loop() {
         ctx.arc(b.x, b.y, 3, 0, Math.PI*2);
         ctx.fill();
         
-        // Удаление при попадании в стену
         if(checkWallCollision(b.x, b.y, 3)) bullets.splice(i, 1);
     });
 
     // Игрок
-    ctx.fillStyle = '#00aaff';
+    ctx.fillStyle = '#00ccff';
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = '#00ccff';
     ctx.beginPath();
     ctx.arc(player.x, player.y, player.r, 0, Math.PI*2);
     ctx.fill();
+    ctx.shadowBlur = 0;
 
     // Зомби
     updateZombies();
     zombies.forEach((z, zi) => {
-        ctx.fillStyle = z.type === 'coward' ? '#ff00ff' : '#00ff66';
+        ctx.fillStyle = z.type === 'coward' ? '#e600ff' : '#00ff77';
         ctx.beginPath();
         ctx.arc(z.x, z.y, z.r, 0, Math.PI*2);
         ctx.fill();
         
-        // Столкновение пули и зомби
         bullets.forEach((b, bi) => {
-            if(Math.hypot(z.x - b.x, z.y - b.y) < z.r) {
+            if(Math.hypot(z.x - b.x, z.y - b.y) < z.r + 3) {
                 zombies.splice(zi, 1);
                 bullets.splice(bi, 1);
                 player.score += 10;
@@ -231,8 +255,11 @@ function loop() {
         });
     });
 
-    if(Math.random() < 0.02) spawnZombie();
-    if(player.hp <= 0) alert("GAME OVER! Score: " + player.score), location.reload();
+    if(Math.random() < 0.03) spawnZombie();
+    if(player.hp <= 0) {
+        alert("ГЕЙМ ОВЕР! Твой счет: " + player.score);
+        location.reload();
+    }
     
     requestAnimationFrame(loop);
 }
